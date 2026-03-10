@@ -5,7 +5,6 @@ Sub-agent pattern: Parent conversation spawns child API calls, receives summarie
 """
 
 import time
-import asyncio
 import anthropic
 
 from src.tools import TOOL_DEFINITIONS, execute_tool
@@ -111,4 +110,66 @@ async def run_skill_pattern(
         "tool_calls": result["tool_calls"],
         "total_tool_calls": result["total_tool_calls"],
         "final_text": result["final_text"],
+    }
+
+
+async def run_subagent_pattern(
+    task_prompt: str,
+    agent_prompt: str,
+    model: str = "claude-sonnet-4-20250514",
+) -> dict:
+    """Run a task using the sub-agent pattern (parent spawns child conversation).
+
+    1. Parent receives the task and decides to delegate to a sub-agent.
+    2. Sub-agent runs in its own conversation with tools, completes the work.
+    3. Sub-agent's final text is returned to parent as a summary.
+    4. Parent formulates the final response using only the summary.
+    """
+    client = anthropic.AsyncAnthropic()
+    start_time = time.perf_counter()
+
+    # Step 1: Child agent does the actual work
+    child_system = f"{agent_prompt}\n\nYou have access to file tools. Complete the task thoroughly. Be concise in your final response — it will be passed to another agent as a summary."
+    child_messages = [{"role": "user", "content": task_prompt}]
+
+    child_result = await _run_agent_loop(
+        client, model, child_system, child_messages, TOOL_DEFINITIONS
+    )
+
+    # Step 2: Parent receives only the summary (simulates context isolation)
+    parent_system = "You are a senior developer. You delegated a task to a sub-agent. Review its summary and provide your final response."
+    parent_messages = [
+        {"role": "user", "content": f"I asked a sub-agent to do the following:\n\n{task_prompt}\n\nThe sub-agent returned:\n\n{child_result['final_text']}\n\nProvide your final response based on this summary."},
+    ]
+
+    parent_response = await client.messages.create(
+        model=model,
+        max_tokens=1024,
+        system=parent_system,
+        messages=parent_messages,
+    )
+
+    parent_input = parent_response.usage.input_tokens
+    parent_output = parent_response.usage.output_tokens
+    parent_text = ""
+    for block in parent_response.content:
+        if hasattr(block, "text"):
+            parent_text += block.text
+
+    total_time = time.perf_counter() - start_time
+
+    return {
+        "pattern": "subagent",
+        "parent_input_tokens": parent_input,
+        "parent_output_tokens": parent_output,
+        "child_input_tokens": child_result["input_tokens"],
+        "child_output_tokens": child_result["output_tokens"],
+        "total_input_tokens": parent_input + child_result["input_tokens"],
+        "total_output_tokens": parent_output + child_result["output_tokens"],
+        "total_time_s": round(total_time, 2),
+        "api_turns": 1 + child_result["api_turns"],  # parent turn + child turns
+        "tool_calls": child_result["tool_calls"],
+        "total_tool_calls": child_result["total_tool_calls"],
+        "final_text": parent_text,
+        "child_summary": child_result["final_text"],
     }
