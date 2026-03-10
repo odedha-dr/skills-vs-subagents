@@ -1,5 +1,7 @@
 # src/__main__.py
+import typer
+
 from src.benchmark import main
 
 if __name__ == "__main__":
-    main()
+    typer.run(main)
