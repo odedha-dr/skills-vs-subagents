@@ -39,3 +39,35 @@ def test_format_results_multiple_tasks():
         }
     output = format_results(results)
     assert output.count("|") > 10  # has tables
+
+
+def test_format_results_with_parallel_subagent():
+    results = {
+        "t3": {
+            "skill": _make_result("skill", 500, 100),
+            "subagent": _make_result("subagent", 200, 80, 400, 90),
+            "parallel_subagent": _make_result("parallel_subagent", 150, 60, 600, 120),
+        },
+    }
+    output = format_results(results)
+    assert "Parallel Sub-Agent" in output
+    # Should have 4-column header for t3
+    assert "| Metric | Skill | Sub-Agent | Parallel Sub-Agent |" in output
+
+
+def test_format_results_mixed_parallel_and_normal():
+    results = {
+        "t1": {
+            "skill": _make_result("skill", 500, 100),
+            "subagent": _make_result("subagent", 200, 80, 400, 90),
+        },
+        "t3": {
+            "skill": _make_result("skill", 500, 100),
+            "subagent": _make_result("subagent", 200, 80, 400, 90),
+            "parallel_subagent": _make_result("parallel_subagent", 150, 60, 600, 120),
+        },
+    }
+    output = format_results(results)
+    # t1 should have 3-column header, t3 should have 4-column header
+    assert "| Metric | Skill | Sub-Agent |" in output
+    assert "Parallel Sub-Agent" in output

@@ -19,11 +19,26 @@ from rich.console import Console
 from rich.panel import Panel
 
 from src.harness.reporter import format_results
-from src.harness.runner import run_skill_pattern, run_subagent_pattern
+from src.harness.runner import run_parallel_subagents, run_skill_pattern, run_subagent_pattern
 from src.charts.token_chart import generate_token_chart
 from src.tasks.definitions import TASKS
 
 console = Console()
+
+T3_SUBTASKS = [
+    {
+        "task_prompt": "List all test files in {target_dir} and its parent directory's tests/ folder. Count total test functions (functions starting with test_).",
+        "agent_prompt": "You are a test analysis agent. Find and count test functions. Be concise.",
+    },
+    {
+        "task_prompt": "Find all external package imports (not relative imports) across all Python files in {target_dir}.",
+        "agent_prompt": "You are a dependency analysis agent. Find external imports. Be concise.",
+    },
+    {
+        "task_prompt": "Identify the data flow in {target_dir}: which functions call which other functions across modules.",
+        "agent_prompt": "You are a code flow analysis agent. Trace function calls across modules. Be concise.",
+    },
+]
 
 DEFAULT_MODEL = "claude-sonnet-4-20250514"
 DEFAULT_TARGET = str(
@@ -99,6 +114,28 @@ async def _run(runs: int, model: str, target_dir: str, task_ids: list[str]):
             "skill": _avg_results(skill_runs),
             "subagent": _avg_results(subagent_runs),
         }
+
+        # T3: also run parallel sub-agent variant
+        if task["id"] == "t3":
+            console.print(
+                f"\n  [yellow]Running parallel sub-agent pattern ({runs} runs)...[/yellow]"
+            )
+            parallel_runs = []
+            for i in range(runs):
+                subtasks = [
+                    {
+                        "task_prompt": st["task_prompt"].format(target_dir=target_dir),
+                        "agent_prompt": st["agent_prompt"],
+                    }
+                    for st in T3_SUBTASKS
+                ]
+                result = await run_parallel_subagents(subtasks, model)
+                parallel_runs.append(result)
+                console.print(
+                    f"    Run {i+1}: {result['total_time_s']}s, "
+                    f"{result['total_input_tokens']} input tokens"
+                )
+            all_results[task["id"]]["parallel_subagent"] = _avg_results(parallel_runs)
 
     # Format and display
     report = format_results(all_results)

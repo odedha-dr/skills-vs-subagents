@@ -1,6 +1,6 @@
 import os
 import pytest
-from src.harness.runner import run_skill_pattern, run_subagent_pattern
+from src.harness.runner import run_parallel_subagents, run_skill_pattern, run_subagent_pattern
 
 
 @pytest.fixture
@@ -44,4 +44,28 @@ class TestRunSubagentPattern:
         assert "child_input_tokens" in result
         assert "child_output_tokens" in result
         assert result["child_input_tokens"] > 0
+        assert result["total_input_tokens"] == result["parent_input_tokens"] + result["child_input_tokens"]
+
+
+class TestRunParallelSubagents:
+    async def test_returns_expected_keys(self, target_dir):
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            pytest.skip("ANTHROPIC_API_KEY not set")
+
+        sub_tasks = [
+            {
+                "task_prompt": f"List Python files in {target_dir}.",
+                "agent_prompt": "You are a file listing agent. Be concise.",
+            },
+            {
+                "task_prompt": f"Count the lines of code in {target_dir}.",
+                "agent_prompt": "You are a code metrics agent. Be concise.",
+            },
+        ]
+        result = await run_parallel_subagents(sub_tasks, model="claude-sonnet-4-20250514")
+        assert result["pattern"] == "parallel_subagent"
+        assert "parent_input_tokens" in result
+        assert "child_input_tokens" in result
+        assert result["child_input_tokens"] > 0
+        assert result["child_count"] == 2
         assert result["total_input_tokens"] == result["parent_input_tokens"] + result["child_input_tokens"]

@@ -34,3 +34,22 @@ def test_generate_chart_creates_png():
         generate_token_chart(results, path)
         assert os.path.exists(path)
         assert os.path.getsize(path) > 1000  # not empty
+
+
+def test_generate_chart_with_parallel_subagent():
+    results = {
+        "t1": {
+            "skill": _make_result("skill", 500, 100),
+            "subagent": _make_result("subagent", 200, 80, 400, 90),
+        },
+        "t3": {
+            "skill": _make_result("skill", 800, 200),
+            "subagent": _make_result("subagent", 300, 100, 700, 150),
+            "parallel_subagent": _make_result("parallel_subagent", 150, 60, 900, 200),
+        },
+    }
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = os.path.join(tmpdir, "chart_parallel.png")
+        generate_token_chart(results, path)
+        assert os.path.exists(path)
+        assert os.path.getsize(path) > 1000

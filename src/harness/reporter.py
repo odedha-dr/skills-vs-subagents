@@ -31,11 +31,18 @@ def format_results(results: dict) -> str:
         task_name = TASK_NAMES.get(task_id, task_id)
         lines.append(f"## {task_name} ({task_id})")
         lines.append("")
-        lines.append("| Metric | Skill | Sub-Agent |")
-        lines.append("|--------|-------|-----------|")
 
+        has_parallel = "parallel_subagent" in patterns
         skill = patterns.get("skill", {})
         subagent = patterns.get("subagent", {})
+        parallel = patterns.get("parallel_subagent", {})
+
+        if has_parallel:
+            lines.append("| Metric | Skill | Sub-Agent | Parallel Sub-Agent |")
+            lines.append("|--------|-------|-----------|-------------------|")
+        else:
+            lines.append("| Metric | Skill | Sub-Agent |")
+            lines.append("|--------|-------|-----------|")
 
         for metric_tuple in METRICS:
             label = metric_tuple[0]
@@ -44,22 +51,56 @@ def format_results(results: dict) -> str:
 
             skill_val = skill.get(key, 0)
             subagent_val = subagent.get(key, 0)
-            lines.append(f"| {label} | {skill_val:,.1f}{suffix} | {subagent_val:,.1f}{suffix} |")
+            if has_parallel:
+                parallel_val = parallel.get(key, 0)
+                lines.append(
+                    f"| {label} | {skill_val:,.1f}{suffix} | {subagent_val:,.1f}{suffix} "
+                    f"| {parallel_val:,.1f}{suffix} |"
+                )
+            else:
+                lines.append(
+                    f"| {label} | {skill_val:,.1f}{suffix} | {subagent_val:,.1f}{suffix} |"
+                )
 
         lines.append("")
 
     # Summary table
+    any_parallel = any("parallel_subagent" in p for p in results.values())
     lines.append("## Summary — Total Tokens (Input + Output)")
     lines.append("")
-    lines.append("| Task | Skill | Sub-Agent | Delta |")
-    lines.append("|------|-------|-----------|-------|")
+    if any_parallel:
+        lines.append("| Task | Skill | Sub-Agent | Parallel Sub-Agent | Delta (Sub vs Skill) |")
+        lines.append("|------|-------|-----------|-------------------|---------------------|")
+    else:
+        lines.append("| Task | Skill | Sub-Agent | Delta |")
+        lines.append("|------|-------|-----------|-------|")
 
     for task_id, patterns in results.items():
         task_name = TASK_NAMES.get(task_id, task_id)
-        skill_total = patterns["skill"]["total_input_tokens"] + patterns["skill"]["total_output_tokens"]
-        sub_total = patterns["subagent"]["total_input_tokens"] + patterns["subagent"]["total_output_tokens"]
+        skill_total = (
+            patterns["skill"]["total_input_tokens"] + patterns["skill"]["total_output_tokens"]
+        )
+        sub_total = (
+            patterns["subagent"]["total_input_tokens"] + patterns["subagent"]["total_output_tokens"]
+        )
         delta = sub_total - skill_total
         sign = "+" if delta > 0 else ""
-        lines.append(f"| {task_name} | {skill_total:,} | {sub_total:,} | {sign}{delta:,} |")
+        if any_parallel:
+            if "parallel_subagent" in patterns:
+                par = patterns["parallel_subagent"]
+                par_total = par["total_input_tokens"] + par["total_output_tokens"]
+                lines.append(
+                    f"| {task_name} | {skill_total:,} | {sub_total:,} "
+                    f"| {par_total:,} | {sign}{delta:,} |"
+                )
+            else:
+                lines.append(
+                    f"| {task_name} | {skill_total:,} | {sub_total:,} "
+                    f"| — | {sign}{delta:,} |"
+                )
+        else:
+            lines.append(
+                f"| {task_name} | {skill_total:,} | {sub_total:,} | {sign}{delta:,} |"
+            )
 
     return "\n".join(lines)
